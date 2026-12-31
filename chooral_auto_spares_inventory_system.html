@@ -1,0 +1,2411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chooral Auto Spares — Inventory System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen antialiased">
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+  <!-- ==================== 1. PUBLIC LANDING VIEW ==================== -->
+  <div id="landing-view" class="min-h-screen flex flex-col">
+    <!-- Top Header -->
+    <header class="bg-slate-950 text-white shadow-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-red-600 flex items-center justify-center shadow-lg shadow-red-600/30 shrink-0">
+            <i data-lucide="wrench" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight">Chooral Auto Spares</h1>
+            <p class="text-xs text-slate-400">Chooral, PO Mathil, Kerala 670307 &bull; 7012749776, 7025547287</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <span id="public-db-badge" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            Connecting...
+          </span>
+          <button
+            id="go-to-login-btn"
+            class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-semibold rounded-xl shadow transition flex items-center gap-2"
+          >
+            <i data-lucide="lock" class="w-4 h-4"></i>
+            Admin / Staff Login
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Public Catalog -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+      <!-- Banner -->
+      <div class="bg-slate-900 text-white rounded-2xl p-6 shadow-sm flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 class="text-xl sm:text-2xl font-bold">Available Spare Parts</h2>
+          <p class="text-sm text-slate-300 mt-1">Browse our current stock catalog by product name, code, or vehicle category.</p>
+        </div>
+        <span id="public-count-badge" class="text-xs font-semibold bg-slate-800 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-full">
+          0 items listed
+        </span>
+      </div>
+
+      <!-- Search & Filter Bar -->
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-col sm:flex-row gap-3">
+        <div class="relative flex-1">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+          <input
+            type="text"
+            id="public-search-input"
+            placeholder="Search by Product, Code, or Category..."
+            class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+          />
+        </div>
+        <select
+          id="public-category-filter"
+          class="px-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-red-500 sm:w-52"
+        >
+          <option value="ALL">All Categories</option>
+        </select>
+      </div>
+
+      <!-- Public Table -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600">
+                <th class="py-3.5 px-5">Product</th>
+                <th class="py-3.5 px-5">Code</th>
+                <th class="py-3.5 px-5">Category</th>
+                <th class="py-3.5 px-5 text-right">MRP (₹)</th>
+              </tr>
+            </thead>
+            <tbody id="public-table-body" class="divide-y divide-slate-200">
+              <tr>
+                <td colspan="4" class="py-12 text-center text-slate-400">Loading spare parts...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <footer class="py-5 text-center text-xs text-slate-500">
+      &copy; <span id="footer-year"></span> Chooral Auto Spares. Public read-only stock catalog.
+    </footer>
+  </div>
+
+  <!-- ==================== 2. LOGIN VIEW (SUPABASE AUTH) ==================== -->
+  <div id="login-view" class="hidden min-h-screen bg-slate-950 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-800">
+      <div class="bg-slate-900 px-6 py-8 text-center text-white">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-red-600 flex items-center justify-center shadow-lg shadow-red-600/30 mb-4">
+          <i data-lucide="wrench" class="w-7 h-7 text-white"></i>
+        </div>
+        <h2 class="text-xl font-bold tracking-tight">Chooral Auto Spares</h2>
+        <p class="text-xs text-slate-400 mt-1">Chooral, PO Mathil, Kerala 670307</p>
+      </div>
+
+      <div class="p-6 sm:p-8 space-y-5">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Admin / Staff Login</h3>
+          <p class="text-xs text-slate-500 mt-1">Sign in securely with your Supabase Auth email and password.</p>
+        </div>
+
+        <div id="login-error" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-start gap-2">
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+          <span>Invalid email or password.</span>
+        </div>
+
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label for="login-email" class="block text-xs font-semibold text-slate-700 mb-1.5">Email Address</label>
+            <div class="relative">
+              <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="email"
+                id="login-email"
+                required
+                placeholder="admin@chooralautospares.com"
+                class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label for="login-password" class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+            <div class="relative">
+              <i data-lucide="key-round" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input
+                type="password"
+                id="login-password"
+                required
+                placeholder="Enter your password"
+                class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            id="login-submit-btn"
+            class="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl text-sm shadow transition"
+          >
+            Sign In to Dashboard
+          </button>
+
+          <button
+            type="button"
+            id="back-to-landing-btn"
+            class="w-full py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl text-sm transition"
+          >
+            Back to Public Stock Catalog
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 3. ADMIN / STAFF DASHBOARD VIEW ==================== -->
+  <div id="dashboard-view" class="hidden min-h-screen flex flex-col">
+    <!-- Dashboard Header -->
+    <header class="bg-slate-950 text-white shadow-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-red-600 flex items-center justify-center shrink-0">
+            <i data-lucide="wrench" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">Chooral Auto Spares</h1>
+            <div class="flex items-center gap-2 text-[11px] text-slate-400">
+              <span id="db-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+              <span id="db-status-text">Local Mode</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-full flex items-center gap-1.5">
+            <i data-lucide="user" class="w-3.5 h-3.5 text-slate-400"></i>
+            <span id="active-username" class="font-medium max-w-[160px] truncate">user</span>
+            <span id="active-role-badge" class="ml-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-700 text-slate-200">user</span>
+          </span>
+          <button id="open-sales-report-btn" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5">
+            <i data-lucide="bar-chart-3" class="w-3.5 h-3.5"></i>
+            Sales Report
+          </button>
+          <button id="open-customers-btn" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5">
+            <i data-lucide="users" class="w-3.5 h-3.5"></i>
+            Customers
+          </button>
+          <button id="open-settings-btn" class="admin-only px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold rounded-xl transition flex items-center gap-1.5">
+            <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+            Settings &amp; SQL
+          </button>
+          <button id="logout-btn" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            Logout
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Dashboard Content -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Products</p>
+          <p id="kpi-total-products" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Stock Units</p>
+          <p id="kpi-total-units" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Low / Out of Stock</p>
+          <p id="kpi-low-stock" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Inventory Value (Sale)</p>
+          <p id="kpi-total-value" class="text-2xl font-bold text-emerald-600 mt-1">₹0</p>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <div class="flex flex-col lg:flex-row gap-3">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              type="text"
+              id="search-input"
+              placeholder="Search Product, Code, Category, or Row..."
+              class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select id="category-filter" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-red-500">
+              <option value="ALL">All Categories</option>
+            </select>
+            <select id="stock-filter" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-red-500">
+              <option value="ALL">All Stock</option>
+              <option value="IN">In Stock (&gt;5)</option>
+              <option value="LOW">Low Stock (1–5)</option>
+              <option value="OUT">Out of Stock (0)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div class="flex flex-wrap gap-2">
+            <button id="add-item-btn" class="admin-only px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-xl shadow-sm transition flex items-center gap-1.5">
+              <i data-lucide="plus" class="w-4 h-4"></i>
+              Add Spare Part
+            </button>
+            <button id="export-excel-btn" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-xl shadow-sm transition flex items-center gap-1.5">
+              <i data-lucide="upload" class="w-4 h-4"></i>
+              Export Excel
+            </button>
+            <label class="admin-only cursor-pointer px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-xl shadow-sm transition flex items-center gap-1.5">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              Import Excel
+              <input type="file" id="import-excel-input" accept=".xlsx,.xls,.csv" class="hidden" />
+            </label>
+          </div>
+          <p id="readonly-notice" class="hidden text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-lg">
+            Read-only mode: sign in with an Admin account to edit stock.
+          </p>
+        </div>
+      </div>
+
+      <!-- Inventory Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th class="py-3.5 px-4">Product</th>
+                <th class="py-3.5 px-4">Code</th>
+                <th class="py-3.5 px-4">Category</th>
+                <th class="py-3.5 px-4 text-right">MRP (₹)</th>
+                <th class="py-3.5 px-4 text-right">Shop (₹)</th>
+                <th class="py-3.5 px-4 text-right">Sale (₹)</th>
+                <th class="py-3.5 px-4 text-center">Qty</th>
+                <th class="py-3.5 px-4 text-center">Row</th>
+                <th class="py-3.5 px-4 text-center">Date</th>
+                <th class="py-3.5 px-4 text-right admin-only">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="inventory-table-body" class="divide-y divide-slate-200">
+              <tr>
+                <td colspan="10" class="py-12 text-center text-slate-400">No items found.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+          <span id="pagination-info">Showing 0–0 of 0</span>
+          <div class="flex items-center gap-2">
+            <button id="prev-page-btn" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 font-medium">Prev</button>
+            <button id="next-page-btn" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 font-medium">Next</button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== 3B. SALES REPORT VIEW ==================== -->
+  <div id="sales-view" class="hidden min-h-screen flex flex-col">
+    <!-- Header -->
+    <header class="bg-slate-950 text-white shadow-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center shrink-0">
+            <i data-lucide="bar-chart-3" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">Sales Report — Chooral Auto Spares</h1>
+            <p class="text-[11px] text-slate-400">Logged sales &amp; payment status tracking (Paid / Unpaid)</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="back-to-dashboard-btn" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold rounded-xl transition flex items-center gap-1.5">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            Back to Inventory
+          </button>
+          <button id="sales-logout-btn" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            Logout
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Sales Content -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Products</p>
+          <p id="sales-kpi-products" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Units Sold</p>
+          <p id="sales-kpi-units" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Sales Value (Sale)</p>
+          <p id="sales-kpi-mrp" class="text-2xl font-bold text-slate-900 mt-1">₹0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-emerald-600 uppercase">Total Paid</p>
+          <p id="sales-kpi-credit" class="text-2xl font-bold text-emerald-600 mt-1">₹0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-red-600 uppercase">Total Unpaid</p>
+          <p id="sales-kpi-debit" class="text-2xl font-bold text-red-600 mt-1">₹0</p>
+        </div>
+      </div>
+
+      <!-- Filters & Bulk Actions -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <div class="flex flex-col lg:flex-row gap-3">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              type="text"
+              id="sales-search-input"
+              placeholder="Search Product, Code, or Category..."
+              class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select id="sales-category-filter" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium">
+              <option value="ALL">All Categories</option>
+            </select>
+            <select id="sales-date-preset" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium">
+              <option value="ALL">All Dates</option>
+              <option value="TODAY">Today</option>
+              <option value="YESTERDAY">Yesterday</option>
+              <option value="LAST_WEEK">Last 7 Days</option>
+              <option value="LAST_TWO_WEEKS">Last 14 Days</option>
+              <option value="SPECIFIC">Specific Date</option>
+              <option value="RANGE">Date Range</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="sales-specific-date-wrap" class="hidden flex items-center gap-2 text-xs">
+          <label class="font-semibold text-slate-600">Date:</label>
+          <input type="date" id="sales-specific-date" class="px-3 py-1.5 border border-slate-300 rounded-xl bg-slate-50" />
+        </div>
+
+        <div id="sales-range-date-wrap" class="hidden flex flex-wrap items-center gap-2 text-xs">
+          <label class="font-semibold text-slate-600">From:</label>
+          <input type="date" id="sales-range-from" class="px-3 py-1.5 border border-slate-300 rounded-xl bg-slate-50" />
+          <label class="font-semibold text-slate-600">To:</label>
+          <input type="date" id="sales-range-to" class="px-3 py-1.5 border border-slate-300 rounded-xl bg-slate-50" />
+        </div>
+
+        <div class="admin-only flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <span id="sales-selected-count" class="font-semibold text-slate-600">0 selected</span>
+            <select id="sales-bulk-status" class="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-slate-50 font-medium">
+              <option value="paid">Mark Paid</option>
+              <option value="unpaid">Mark Unpaid</option>
+            </select>
+            <button id="sales-apply-bulk-btn" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-lg">
+              Apply to Selected
+            </button>
+          </div>
+          <button id="sales-save-all-btn" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg">
+            Save All Changes
+          </button>
+        </div>
+      </div>
+
+      <!-- Sales Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th class="py-3.5 px-4 text-center admin-only">
+                  <input type="checkbox" id="sales-select-all" class="rounded border-slate-300" />
+                </th>
+                <th class="py-3.5 px-4">Product</th>
+                <th class="py-3.5 px-4">Code</th>
+                <th class="py-3.5 px-4">Category</th>
+                <th class="py-3.5 px-4 text-right">MRP (₹)</th>
+                <th class="py-3.5 px-4 text-right">Shop (₹)</th>
+                <th class="py-3.5 px-4 text-right">Sale (₹)</th>
+                <th class="py-3.5 px-4 text-center">Qty Sold</th>
+                <th class="py-3.5 px-4 text-center">Date</th>
+                <th class="py-3.5 px-4 text-center">Payment Status</th>
+              </tr>
+            </thead>
+            <tbody id="sales-table-body" class="divide-y divide-slate-200">
+              <tr>
+                <td colspan="10" class="py-12 text-center text-slate-400">No sales records found.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== 3C. CUSTOMERS & DEBT MANAGEMENT VIEW ==================== -->
+  <div id="customers-view" class="hidden min-h-screen flex flex-col">
+    <!-- Header -->
+    <header class="bg-slate-950 text-white shadow-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center shrink-0">
+            <i data-lucide="users" class="w-5 h-5 text-white"></i>
+          </div>
+          <div>
+            <h1 class="text-base sm:text-lg font-bold tracking-tight">Customers &amp; Debt — Chooral Auto Spares</h1>
+            <p class="text-[11px] text-slate-400">Manage customer profiles, multiple vehicles &amp; payment status (Paid / Unpaid)</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="cust-back-to-dashboard-btn" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold rounded-xl transition flex items-center gap-1.5">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            Back to Inventory
+          </button>
+          <button id="cust-logout-btn" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5">
+            <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+            Logout
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Customers Content -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex-1 space-y-5">
+      <!-- KPI Cards -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Customers</p>
+          <p id="cust-kpi-count" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-slate-500 uppercase">Total Vehicles</p>
+          <p id="cust-kpi-vehicles" class="text-2xl font-bold text-slate-900 mt-1">0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-emerald-600 uppercase">Total Paid</p>
+          <p id="cust-kpi-paid" class="text-2xl font-bold text-emerald-600 mt-1">₹0</p>
+        </div>
+        <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <p class="text-xs font-semibold text-red-600 uppercase">Total Debt (Unpaid)</p>
+          <p id="cust-kpi-unpaid" class="text-2xl font-bold text-red-600 mt-1">₹0</p>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between">
+        <div class="flex flex-col sm:flex-row gap-3 flex-1">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input
+              type="text"
+              id="cust-search-input"
+              placeholder="Search Name, Phone, Address, or Vehicle..."
+              class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </div>
+          <select id="cust-status-filter" class="px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium">
+            <option value="ALL">All Customers</option>
+            <option value="UNPAID">Has Unpaid Debt</option>
+            <option value="PAID">No Debt (All Paid)</option>
+          </select>
+        </div>
+        <button id="open-add-customer-btn" class="admin-only px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold rounded-xl shadow-sm transition flex items-center justify-center gap-1.5">
+          <i data-lucide="file-plus" class="w-4 h-4"></i>
+          Add New Bill
+        </button>
+      </div>
+
+      <!-- Customers Table -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                <th class="py-3.5 px-4">Customer Name</th>
+                <th class="py-3.5 px-4">Phone (ID)</th>
+                <th class="py-3.5 px-4">Address</th>
+                <th class="py-3.5 px-4">Vehicles</th>
+                <th class="py-3.5 px-4 text-center">Sale Date</th>
+                <th class="py-3.5 px-4 text-center">Expected Pay Date</th>
+                <th class="py-3.5 px-4 text-center">Paid Date</th>
+                <th class="py-3.5 px-4 text-right">Paid (₹)</th>
+                <th class="py-3.5 px-4 text-right">Debt / Unpaid (₹)</th>
+                <th class="py-3.5 px-4 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="customers-table-body" class="divide-y divide-slate-200">
+              <tr>
+                <td colspan="10" class="py-12 text-center text-slate-400">No bills found.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ==================== 4. ADD / EDIT ITEM MODAL ==================== -->
+  <div id="item-modal" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 id="item-modal-title" class="font-bold text-base">Add Spare Part</h3>
+        <button id="close-item-modal-btn" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="item-form" class="p-5 space-y-4 text-sm">
+        <input type="hidden" id="item-id" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Product Name *</label>
+            <input type="text" id="item-product" required class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Code *</label>
+            <input type="text" id="item-code" required class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
+            <input type="text" id="item-category" required placeholder="e.g. Toyota, Eicher" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">MRP (₹)</label>
+            <input type="number" step="0.01" id="item-mrp" value="0" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Shop Price (₹)</label>
+            <input type="number" step="0.01" id="item-shop-price" value="0" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Sale Price (₹)</label>
+            <input type="number" step="0.01" id="item-sale" value="0" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Quantity</label>
+            <input type="number" id="item-qty" value="0" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Rack / Row Location</label>
+            <input type="text" id="item-row" placeholder="e.g. A1, Rack 2" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancel-item-modal-btn" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs shadow">Save Item</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 5. SETTINGS & SUPABASE MODAL ==================== -->
+  <div id="settings-modal" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-2xl max-h-[90vh] rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="settings" class="w-4 h-4 text-red-400"></i>
+          Settings, Supabase Auth &amp; RLS SQL
+        </h3>
+        <button id="close-settings-modal-btn" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-5 text-sm">
+        <!-- Supabase Connection Form -->
+        <form id="supabase-config-form" class="space-y-3">
+          <h4 class="font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="database" class="w-4 h-4 text-emerald-600"></i>
+            Supabase Connection
+          </h4>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Project URL</label>
+            <input type="url" id="sb-url-input" placeholder="https://xxxxxxxxxxxx.supabase.co" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Anon Public / Publishable Key</label>
+            <input type="text" id="sb-key-input" placeholder="Paste your eyJ... or sb_publishable_... key" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+          </div>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">
+            Save &amp; Connect Now
+          </button>
+        </form>
+
+        <hr class="border-slate-200" />
+
+        <!-- Secure RLS SQL Script -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-4 h-4 text-blue-600"></i>
+              Supabase RLS Setup SQL
+            </h4>
+            <button type="button" id="copy-sql-btn" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold">
+              Copy SQL
+            </button>
+          </div>
+          <pre id="supabase-sql-script" class="bg-slate-900 text-slate-300 p-3 rounded-xl text-[10px] font-mono overflow-x-auto leading-relaxed">-- 1. Create spare_parts table
+create table if not exists public.spare_parts (
+  id text primary key,
+  product text not null,
+  code text not null,
+  category text not null default 'General',
+  mrp numeric not null default 0,
+  shop_price numeric not null default 0,
+  sale numeric not null default 0,
+  qty integer not null default 0,
+  row_location text default '',
+  updated_at timestamptz default now()
+);
+
+-- 2. Create user_roles table linked to Supabase Auth users
+create table if not exists public.user_roles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null check (role in ('admin', 'user')) default 'user',
+  created_at timestamptz default now()
+);
+
+-- 3. Enable Row-Level Security (RLS)
+alter table public.spare_parts enable row level security;
+alter table public.user_roles enable row level security;
+
+-- 4. Drop old permissive policies if they exist
+drop policy if exists "Allow public access" on public.spare_parts;
+drop policy if exists "Public read spare_parts" on public.spare_parts;
+drop policy if exists "Admin insert spare_parts" on public.spare_parts;
+drop policy if exists "Admin update spare_parts" on public.spare_parts;
+drop policy if exists "Admin delete spare_parts" on public.spare_parts;
+drop policy if exists "Users can read own role" on public.user_roles;
+
+-- 5. spare_parts policies: Public can SELECT only; only signed-in admins can INSERT/UPDATE/DELETE
+create policy "Public read spare_parts"
+  on public.spare_parts for select
+  using (true);
+
+create policy "Admin insert spare_parts"
+  on public.spare_parts for insert
+  to authenticated
+  with check (
+    exists (
+      select 1 from public.user_roles
+      where user_id = auth.uid() and role = 'admin'
+    )
+  );
+
+create policy "Admin update spare_parts"
+  on public.spare_parts for update
+  to authenticated
+  using (
+    exists (
+      select 1 from public.user_roles
+      where user_id = auth.uid() and role = 'admin'
+    )
+  )
+  with check (
+    exists (
+      select 1 from public.user_roles
+      where user_id = auth.uid() and role = 'admin'
+    )
+  );
+
+create policy "Admin delete spare_parts"
+  on public.spare_parts for delete
+  to authenticated
+  using (
+    exists (
+      select 1 from public.user_roles
+      where user_id = auth.uid() and role = 'admin'
+    )
+  );
+
+-- 6. user_roles policy: signed-in users can read their own role
+create policy "Users can read own role"
+  on public.user_roles for select
+  to authenticated
+  using (user_id = auth.uid());</pre>
+        </div>
+
+        <hr class="border-slate-200" />
+
+        <!-- Update Password via Supabase Auth -->
+        <form id="credentials-form" class="space-y-3">
+          <h4 class="font-bold text-slate-900 flex items-center gap-2">
+            <i data-lucide="key-round" class="w-4 h-4 text-red-600"></i>
+            Change My Password (Supabase Auth)
+          </h4>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">New Password</label>
+              <input type="password" id="cred-new-password" minlength="6" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Confirm New Password</label>
+              <input type="password" id="cred-confirm-password" minlength="6" required class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+            </div>
+          </div>
+          <button type="submit" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold">
+            Update Password
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 6. DELETE CONFIRMATION MODAL ==================== -->
+  <div id="delete-modal" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+      <h3 class="font-bold text-slate-900 text-base">Confirm Delete</h3>
+      <p id="delete-modal-text" class="text-xs text-slate-600">Are you sure you want to delete this item?</p>
+      <div class="flex justify-end gap-2">
+        <button id="cancel-delete-btn" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">Cancel</button>
+        <button id="confirm-delete-btn" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-xs">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 7. ADD CUSTOMER MODAL ==================== -->
+  <div id="customer-modal" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Add New Bill</h3>
+        <button id="close-customer-modal-btn" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="customer-form" class="p-5 space-y-4 text-sm">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number (Primary Key) *</label>
+            <input type="tel" id="cust-phone" required placeholder="e.g. 9876543210" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Full Name *</label>
+            <input type="text" id="cust-name" required class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Address</label>
+            <input type="text" id="cust-address" placeholder="Street, Town, District" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Vehicle (for this bill)</label>
+            <input type="text" id="cust-vehicles" list="cust-vehicles-datalist" placeholder="e.g. Toyota Innova KL-13-AB-1234" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+            <datalist id="cust-vehicles-datalist"></datalist>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Sale Date</label>
+            <input type="date" id="cust-init-sale-date" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Expected Payment Date</label>
+            <input type="date" id="cust-init-expected-date" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Initial Amount (₹, optional)</label>
+            <input type="number" step="0.01" id="cust-init-amount" value="0" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Initial Payment Status</label>
+            <select id="cust-init-status" class="w-full px-3 py-2 border border-slate-300 rounded-xl">
+              <option value="unpaid">Unpaid (Debt)</option>
+              <option value="paid">Paid</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Note (optional)</label>
+            <input type="text" id="cust-init-note" placeholder="e.g. Opening balance / Spare parts bill" class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" id="cancel-customer-modal-btn" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow">Save Customer</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== 8. MANAGE CUSTOMER PAYMENTS & VEHICLES MODAL ==================== -->
+  <div id="cust-payments-modal" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-2xl max-h-[90vh] rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div>
+          <h3 id="cpm-title" class="font-bold text-base">Customer Details</h3>
+          <p id="cpm-subtitle" class="text-[11px] text-slate-300"></p>
+        </div>
+        <button id="close-cpm-btn" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-5 text-sm">
+        <!-- Add Vehicle Form -->
+        <form id="add-vehicle-form" class="admin-only flex flex-wrap gap-2 items-center">
+          <input type="text" id="new-vehicle-input" required placeholder="Add vehicle (e.g. Benz Actros KL-13-XY-9999)" class="flex-1 min-w-[200px] px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+          <button type="submit" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-semibold rounded-xl text-xs">
+            + Add Vehicle
+          </button>
+        </form>
+
+        <!-- Add Payment Form -->
+        <form id="add-payment-form" class="admin-only grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-200">
+          <input type="number" step="0.01" id="new-pay-amount" required placeholder="Amount (₹)" class="px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+          <select id="new-pay-status" class="px-3 py-2 border border-slate-300 rounded-xl text-xs">
+            <option value="unpaid">Unpaid (Debt)</option>
+            <option value="paid">Paid</option>
+          </select>
+          <input type="date" id="new-pay-sale-date" class="px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+          <input type="date" id="new-pay-expected-date" class="px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+          <input type="text" id="new-pay-note" placeholder="Payment note (optional)" class="sm:col-span-2 px-3 py-2 border border-slate-300 rounded-xl text-xs" />
+          <div class="sm:col-span-2 flex justify-end">
+            <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-xs">
+              + Add Payment Entry
+            </button>
+          </div>
+        </form>
+
+        <!-- Payments Table -->
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 uppercase text-slate-600">
+                <th class="py-2.5 px-3">Sale Date</th>
+                <th class="py-2.5 px-3">Expected</th>
+                <th class="py-2.5 px-3">Note</th>
+                <th class="py-2.5 px-3 text-right">Amount</th>
+                <th class="py-2.5 px-3 text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody id="cpm-payments-tbody" class="divide-y divide-slate-200">
+              <tr><td colspan="5" class="py-6 text-center text-slate-400">No payments recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 9. PARTIAL / FULL PAYMENT MODAL ==================== -->
+  <div id="partial-pay-modal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+      <div class="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+        <h3 class="font-bold text-base">Record Partial / Full Payment</h3>
+        <button id="close-partial-pay-btn" class="p-1 rounded-lg hover:bg-slate-800 text-slate-300">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="partial-pay-form" class="p-5 space-y-4 text-sm">
+        <input type="hidden" id="pp-payment-id" />
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1">
+          <div class="flex justify-between"><span class="text-slate-500">Customer:</span><span id="pp-customer-name" class="font-semibold text-slate-900">-</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Bill Amount:</span><span id="pp-bill-total" class="font-semibold">₹0.00</span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Already Paid:</span><span id="pp-already-paid" class="font-semibold text-emerald-600">₹0.00</span></div>
+          <div class="flex justify-between border-t border-slate-200 pt-1"><span class="text-slate-700 font-semibold">Remaining Debt:</span><span id="pp-remaining" class="font-bold text-red-600">₹0.00</span></div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Amount Paying Now (₹) *</label>
+          <input type="number" step="0.01" min="0.01" id="pp-amount-input" required class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+          <div class="flex justify-end mt-1">
+            <button type="button" id="pp-fill-full-btn" class="text-[11px] font-semibold text-indigo-600 hover:underline">Fill Full Remaining</button>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">Payment Date *</label>
+          <input type="date" id="pp-date-input" required class="w-full px-3 py-2 border border-slate-300 rounded-xl" />
+        </div>
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" id="cancel-partial-pay-btn" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow">Save Payment</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // Safe to include your Supabase Project URL and Anon/Publishable key here when RLS is enabled.
+    // NEVER put your service_role key in client-side HTML.
+    const DEFAULT_SUPABASE_CONFIG = {
+      url: 'https://yzymzebkwzgaejfujnje.supabase.co',
+      anonKey: ''
+    };
+
+    const STORAGE_KEYS = {
+      INVENTORY: 'chooral_inventory_v1',
+      SUPABASE: 'chooral_supabase_config_v1'
+    };
+
+    let inventory = [];
+    let salesReport = [];
+    let customers = [];
+    let customerVehicles = [];
+    let customerPayments = [];
+    let activeCustomerPhone = null;
+    let pendingStatusChanges = {};
+    let selectedSaleIds = new Set();
+    let activeUser = null;
+    let activeRole = 'user';
+    let supabaseConfig = { ...DEFAULT_SUPABASE_CONFIG };
+    let supabaseClient = null;
+    let currentPage = 1;
+    const rowsPerPage = 10;
+    let pendingDeleteId = null;
+
+    // ==================== HELPERS ====================
+    function loadJSON(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+
+    function saveJSON(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (err) {
+        console.warn('localStorage save failed:', err);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(title, message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto rounded-xl shadow-lg px-4 py-3 text-xs flex items-start justify-between gap-3 transition-all ${colors[type] || colors.info}`;
+      el.innerHTML = `
+        <div>
+          <p class="font-bold">${escapeHtml(title)}</p>
+          <p class="opacity-90 mt-0.5">${escapeHtml(message)}</p>
+        </div>
+        <button class="opacity-75 hover:opacity-100 font-bold" onclick="this.parentElement.remove()">&times;</button>
+      `;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+
+    function showView(view) {
+      ['landing-view', 'login-view', 'dashboard-view', 'sales-view', 'customers-view'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+      const target = document.getElementById(`${view}-view`);
+      if (target) target.classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function mapDbRowToItem(row) {
+      return {
+        id: row.id,
+        product: row.product || '',
+        code: row.code || '',
+        category: row.category || 'General',
+        mrp: Number(row.mrp || 0),
+        shopPrice: Number(row.shop_price ?? row.shopPrice ?? 0),
+        sale: Number(row.sale || 0),
+        qty: Number(row.qty || 0),
+        rowLocation: row.row_location ?? row.rowLocation ?? '',
+        updatedAt: row.updated_at || new Date().toISOString()
+      };
+    }
+
+    function formatDateDDMMYYYY(isoDate) {
+      const d = isoDate ? new Date(isoDate) : new Date();
+      if (isNaN(d.getTime())) return '-';
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      return `${dd}-${mm}-${yyyy}`;
+    }
+
+    function mapItemToDbRow(item) {
+      const nowIso = new Date().toISOString();
+      item.updatedAt = nowIso;
+      return {
+        id: item.id,
+        product: item.product,
+        code: item.code,
+        category: item.category,
+        mrp: item.mrp,
+        shop_price: item.shopPrice,
+        sale: item.sale,
+        qty: item.qty,
+        row_location: item.rowLocation || '',
+        updated_at: nowIso
+      };
+    }
+
+    function updateDbStatusUI(connected) {
+      const dot = document.getElementById('db-status-dot');
+      const txt = document.getElementById('db-status-text');
+      const pubBadge = document.getElementById('public-db-badge');
+      if (dot && txt) {
+        dot.className = `w-2 h-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400'}`;
+        txt.textContent = connected ? 'Supabase Live' : 'Offline / Cached';
+      }
+      if (pubBadge) {
+        pubBadge.innerHTML = connected
+          ? '<span class="w-2 h-2 rounded-full bg-emerald-400"></span> Live Catalog'
+          : '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Offline Mode';
+      }
+    }
+
+    // ==================== SUPABASE INIT & AUTH ====================
+    async function fetchUserRole(userId) {
+      if (!supabaseClient || !userId) return 'user';
+      try {
+        const { data, error } = await supabaseClient
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', userId)
+          .maybeSingle();
+        if (error) {
+          console.warn('[Supabase] Role lookup failed:', error.message);
+          return 'user';
+        }
+        return data && data.role === 'admin' ? 'admin' : 'user';
+      } catch (err) {
+        console.warn('[Supabase] Role lookup exception:', err);
+        return 'user';
+      }
+    }
+
+    async function initSupabaseClient(showMessages = false) {
+      if (!window.supabase) {
+        console.error('[Supabase] SDK failed to load.');
+        updateDbStatusUI(false);
+        return false;
+      }
+      if (!supabaseConfig.url || !supabaseConfig.anonKey) {
+        console.warn('[Supabase] No Anon/Publishable key configured in DEFAULT_SUPABASE_CONFIG.');
+        updateDbStatusUI(false);
+        return false;
+      }
+      try {
+        console.log('[Supabase] Connecting to:', supabaseConfig.url);
+        supabaseClient = window.supabase.createClient(supabaseConfig.url, supabaseConfig.anonKey);
+
+        const { data, error } = await supabaseClient
+          .from('spare_parts')
+          .select('*')
+          .order('product', { ascending: true });
+
+        if (error) {
+          console.error('[Supabase] spare_parts error:', error.message, error);
+          updateDbStatusUI(false);
+          if (showMessages) showToast('Supabase Error', error.message, 'error');
+          return false;
+        }
+
+        inventory = (data || []).map(mapDbRowToItem);
+        saveJSON(STORAGE_KEYS.INVENTORY, inventory);
+        console.log(`[Supabase] Connected! Loaded ${inventory.length} product(s).`);
+
+        await fetchSalesReport();
+        updateDbStatusUI(true);
+        await checkSession();
+        renderAll();
+        if (showMessages) showToast('Supabase Connected', `Synced ${inventory.length} product(s).`, 'success');
+        return true;
+      } catch (err) {
+        console.error('[Supabase] Exception:', err);
+        updateDbStatusUI(false);
+        if (showMessages) showToast('Connection Failed', err.message || 'Could not connect.', 'error');
+        return false;
+      }
+    }
+
+    function applyRoleUI(role) {
+      const isAdmin = role === 'admin';
+      const badge = document.getElementById('active-role-badge');
+      if (badge) {
+        badge.textContent = role;
+        badge.className = `ml-1 text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${
+          isAdmin ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-200'
+        }`;
+      }
+      document.querySelectorAll('.admin-only').forEach((el) => {
+        el.classList.toggle('hidden', !isAdmin);
+      });
+      const roNotice = document.getElementById('readonly-notice');
+      if (roNotice) roNotice.classList.toggle('hidden', isAdmin);
+    }
+
+    async function checkSession() {
+      if (!supabaseClient) {
+        activeUser = null;
+        activeRole = 'user';
+        showView('landing');
+        renderPublicLanding();
+        return;
+      }
+      const { data: { session }, error } = await supabaseClient.auth.getSession();
+      if (!error && session && session.user) {
+        activeUser = session.user;
+        activeRole = await fetchUserRole(activeUser.id);
+        const userEl = document.getElementById('active-username');
+        if (userEl) userEl.textContent = activeUser.email || 'user';
+        applyRoleUI(activeRole);
+        showView('dashboard');
+        renderAll();
+      } else {
+        activeUser = null;
+        activeRole = 'user';
+        showView('landing');
+        renderPublicLanding();
+      }
+    }
+
+    async function performLogin(email, password) {
+      const errorEl = document.getElementById('login-error');
+      const errorSpan = errorEl.querySelector('span');
+      if (!supabaseClient) {
+        errorSpan.textContent = 'Supabase is not connected. Add your Project URL and Anon Key first.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email: email.trim(),
+        password
+      });
+      if (error || !data.user) {
+        errorSpan.textContent = error ? error.message : 'Invalid email or password.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+      errorEl.classList.add('hidden');
+      await checkSession();
+      showToast('Welcome Back', `Signed in as ${data.user.email} (${activeRole}).`, 'success');
+    }
+
+    // ==================== RENDERING ====================
+    function populateCategoryFilters() {
+      const cats = Array.from(new Set(inventory.map((i) => i.category).filter(Boolean))).sort();
+      ['public-category-filter', 'category-filter'].forEach((id) => {
+        const sel = document.getElementById(id);
+        if (!sel) return;
+        const current = sel.value || 'ALL';
+        sel.innerHTML = '<option value="ALL">All Categories</option>' +
+          cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+        sel.value = cats.includes(current) ? current : 'ALL';
+      });
+    }
+
+    function renderPublicLanding() {
+      populateCategoryFilters();
+      const q = (document.getElementById('public-search-input')?.value || '').trim().toLowerCase();
+      const cat = document.getElementById('public-category-filter')?.value || 'ALL';
+
+      const filtered = inventory.filter((item) => {
+        const matchCat = cat === 'ALL' || item.category === cat;
+        const matchQ = !q ||
+          item.product.toLowerCase().includes(q) ||
+          item.code.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      const badge = document.getElementById('public-count-badge');
+      if (badge) badge.textContent = `${filtered.length} item${filtered.length === 1 ? '' : 's'} listed`;
+
+      const tbody = document.getElementById('public-table-body');
+      if (!tbody) return;
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="py-12 text-center text-slate-400">No matching spare parts found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((item) => `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-3.5 px-5 font-semibold text-slate-900">${escapeHtml(item.product)}</td>
+          <td class="py-3.5 px-5 font-mono text-xs text-slate-600">${escapeHtml(item.code)}</td>
+          <td class="py-3.5 px-5">
+            <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700">
+              ${escapeHtml(item.category)}
+            </span>
+          </td>
+          <td class="py-3.5 px-5 text-right font-bold text-slate-900">₹${Number(item.mrp || 0).toFixed(2)}</td>
+        </tr>
+      `).join('');
+    }
+
+    function renderKPIs() {
+      const totalProducts = inventory.length;
+      const totalUnits = inventory.reduce((s, i) => s + Number(i.qty || 0), 0);
+      const lowStock = inventory.filter((i) => Number(i.qty || 0) <= 5).length;
+      const totalValue = inventory.reduce((s, i) => s + Number(i.qty || 0) * Number(i.sale || 0), 0);
+
+      document.getElementById('kpi-total-products').textContent = totalProducts;
+      document.getElementById('kpi-total-units').textContent = totalUnits;
+      document.getElementById('kpi-low-stock').textContent = lowStock;
+      document.getElementById('kpi-total-value').textContent = `₹${totalValue.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+    }
+
+    function renderDashboardTable() {
+      const q = (document.getElementById('search-input')?.value || '').trim().toLowerCase();
+      const cat = document.getElementById('category-filter')?.value || 'ALL';
+      const stock = document.getElementById('stock-filter')?.value || 'ALL';
+
+      const filtered = inventory.filter((item) => {
+        const matchCat = cat === 'ALL' || item.category === cat;
+        const matchQ = !q ||
+          item.product.toLowerCase().includes(q) ||
+          item.code.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q) ||
+          (item.rowLocation || '').toLowerCase().includes(q);
+        let matchStock = true;
+        if (stock === 'IN') matchStock = item.qty > 5;
+        else if (stock === 'LOW') matchStock = item.qty > 0 && item.qty <= 5;
+        else if (stock === 'OUT') matchStock = item.qty <= 0;
+        return matchCat && matchQ && matchStock;
+      });
+
+      const totalPages = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
+      if (currentPage > totalPages) currentPage = totalPages;
+      const start = (currentPage - 1) * rowsPerPage;
+      const pageItems = filtered.slice(start, start + rowsPerPage);
+
+      const info = document.getElementById('pagination-info');
+      info.textContent = filtered.length === 0
+        ? 'Showing 0–0 of 0'
+        : `Showing ${start + 1}–${Math.min(start + rowsPerPage, filtered.length)} of ${filtered.length}`;
+      document.getElementById('prev-page-btn').disabled = currentPage <= 1;
+      document.getElementById('next-page-btn').disabled = currentPage >= totalPages;
+
+      const isAdmin = activeRole === 'admin';
+      const tbody = document.getElementById('inventory-table-body');
+      if (pageItems.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${isAdmin ? 10 : 9}" class="py-12 text-center text-slate-400">No matching spare parts.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = pageItems.map((item) => {
+        const qtyClass = item.qty <= 0
+          ? 'bg-red-100 text-red-700'
+          : item.qty <= 5
+            ? 'bg-amber-100 text-amber-800'
+            : 'bg-emerald-100 text-emerald-800';
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            <td class="py-3 px-4 font-semibold text-slate-900">${escapeHtml(item.product)}</td>
+            <td class="py-3 px-4 font-mono text-xs text-slate-600">${escapeHtml(item.code)}</td>
+            <td class="py-3 px-4">${escapeHtml(item.category)}</td>
+            <td class="py-3 px-4 text-right font-semibold">₹${Number(item.mrp).toFixed(2)}</td>
+            <td class="py-3 px-4 text-right text-slate-600">₹${Number(item.shopPrice).toFixed(2)}</td>
+            <td class="py-3 px-4 text-right text-slate-600">₹${Number(item.sale).toFixed(2)}</td>
+            <td class="py-3 px-4 text-center">
+              <div class="inline-flex flex-col items-center gap-1">
+                <div class="inline-flex items-center gap-1.5">
+                  ${isAdmin ? `<button onclick="adjustStock('${escapeHtml(item.id)}', -1)" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-bold text-xs">−</button>` : ''}
+                  <span class="min-w-[2.2rem] px-2 py-0.5 rounded-full text-xs font-bold ${qtyClass}">${item.qty}</span>
+                  ${isAdmin ? `<button onclick="adjustStock('${escapeHtml(item.id)}', 1)" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 font-bold text-xs">+</button>` : ''}
+                </div>
+                ${item.qty <= 0
+                  ? '<span class="text-[10px] font-bold text-red-600 leading-none">Out of Stock</span>'
+                  : item.qty <= 5
+                    ? '<span class="text-[10px] font-bold text-amber-600 leading-none">Low Stock</span>'
+                    : ''}
+              </div>
+            </td>
+            <td class="py-3 px-4 text-center font-mono text-xs text-slate-500">${escapeHtml(item.rowLocation || '-')}</td>
+            <td class="py-3 px-4 text-center font-mono text-xs text-slate-500 whitespace-nowrap">${formatDateDDMMYYYY(item.updatedAt)}</td>
+            ${isAdmin ? `
+              <td class="py-3 px-4 text-right whitespace-nowrap">
+                <button onclick="openEditItemModal('${escapeHtml(item.id)}')" class="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100" title="Edit">
+                  <i data-lucide="edit-2" class="w-4 h-4"></i>
+                </button>
+                <button onclick="openDeleteModal('${escapeHtml(item.id)}')" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50" title="Delete">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </td>
+            ` : ''}
+          </tr>
+        `;
+      }).join('');
+
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderAll() {
+      populateCategoryFilters();
+      renderPublicLanding();
+      renderKPIs();
+      renderDashboardTable();
+    }
+
+    // ==================== CRUD ACTIONS ====================
+    async function saveItemToDb(item) {
+      if (!supabaseClient) {
+        showToast('Not Connected', 'Connect to Supabase to save changes.', 'error');
+        return false;
+      }
+      const { error } = await supabaseClient.from('spare_parts').upsert(mapItemToDbRow(item));
+      if (error) {
+        showToast('Save Failed', error.message, 'error');
+        return false;
+      }
+      return true;
+    }
+
+    window.adjustStock = async (id, delta) => {
+      if (activeRole !== 'admin') return;
+      const item = inventory.find((i) => i.id === id);
+      if (!item) return;
+      const newQty = Math.max(0, Number(item.qty) + delta);
+      const updated = { ...item, qty: newQty };
+      if (await saveItemToDb(updated)) {
+        item.qty = newQty;
+        item.updatedAt = updated.updatedAt;
+        saveJSON(STORAGE_KEYS.INVENTORY, inventory);
+        if (delta < 0) {
+          await logSaleRecord(item, Math.abs(delta));
+        }
+        renderAll();
+      }
+    };
+
+    // ==================== SALES REPORT FUNCTIONS ====================
+    async function fetchSalesReport() {
+      if (!supabaseClient) return;
+      const { data, error } = await supabaseClient
+        .from('sales_report')
+        .select('*')
+        .order('sale_date', { ascending: false });
+      if (error) {
+        console.warn('[Supabase] sales_report error:', error.message);
+        return;
+      }
+      salesReport = (data || []).map((r) => ({
+        id: r.id,
+        product: r.product || '',
+        code: r.code || '',
+        category: r.category || 'General',
+        mrp: Number(r.mrp || 0),
+        shopPrice: Number(r.shop_price || 0),
+        sale: Number(r.sale || 0),
+        qty: Number(r.qty || 0),
+        saleDate: r.sale_date || new Date().toISOString(),
+        paymentStatus: (() => {
+          const raw = (r.payment_status || 'unpaid').toLowerCase();
+          if (raw === 'credit' || raw === 'paid') return 'paid';
+          return 'unpaid';
+        })()
+      }));
+    }
+
+    async function logSaleRecord(item, soldQty) {
+      if (!supabaseClient || soldQty <= 0) return;
+      const record = {
+        id: `sl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        product: item.product,
+        code: item.code,
+        category: item.category || 'General',
+        mrp: Number(item.mrp || 0),
+        shop_price: Number(item.shopPrice || 0),
+        sale: Number(item.sale || 0),
+        qty: soldQty,
+        sale_date: new Date().toISOString(),
+        payment_status: 'unpaid'
+      };
+      const { error } = await supabaseClient.from('sales_report').insert(record);
+      if (error) {
+        console.warn('[Supabase] Failed to log sale:', error.message);
+        showToast('Sales Log Warning', error.message, 'warning');
+        return;
+      }
+      salesReport.unshift({
+        id: record.id,
+        product: record.product,
+        code: record.code,
+        category: record.category,
+        mrp: record.mrp,
+        shopPrice: record.shop_price,
+        sale: record.sale,
+        qty: record.qty,
+        saleDate: record.sale_date,
+        paymentStatus: 'unpaid'
+      });
+    }
+
+    function populateSalesCategoryFilter() {
+      const sel = document.getElementById('sales-category-filter');
+      if (!sel) return;
+      const cats = Array.from(new Set(salesReport.map((s) => s.category).filter(Boolean))).sort();
+      const cur = sel.value || 'ALL';
+      sel.innerHTML = '<option value="ALL">All Categories</option>' +
+        cats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+      sel.value = cats.includes(cur) ? cur : 'ALL';
+    }
+
+    function toLocalYMD(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+      const d = String(dateObj.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function getFilteredSales() {
+      const q = (document.getElementById('sales-search-input')?.value || '').trim().toLowerCase();
+      const cat = document.getElementById('sales-category-filter')?.value || 'ALL';
+      const preset = document.getElementById('sales-date-preset')?.value || 'ALL';
+      const specDate = document.getElementById('sales-specific-date')?.value || '';
+      const rangeFrom = document.getElementById('sales-range-from')?.value || '';
+      const rangeTo = document.getElementById('sales-range-to')?.value || '';
+
+      const today = new Date();
+      const todayStr = toLocalYMD(today);
+      const yest = new Date(today); yest.setDate(today.getDate() - 1);
+      const yestStr = toLocalYMD(yest);
+      const weekAgo = new Date(today); weekAgo.setDate(today.getDate() - 6);
+      const weekAgoStr = toLocalYMD(weekAgo);
+      const twoWeeksAgo = new Date(today); twoWeeksAgo.setDate(today.getDate() - 13);
+      const twoWeeksAgoStr = toLocalYMD(twoWeeksAgo);
+
+      return salesReport.filter((s) => {
+        const matchCat = cat === 'ALL' || s.category === cat;
+        const matchQ = !q ||
+          s.product.toLowerCase().includes(q) ||
+          s.code.toLowerCase().includes(q) ||
+          s.category.toLowerCase().includes(q);
+
+        const rowDate = new Date(s.saleDate);
+        const rowYMD = isNaN(rowDate.getTime()) ? '' : toLocalYMD(rowDate);
+        let matchDate = true;
+        if (preset === 'TODAY') matchDate = rowYMD === todayStr;
+        else if (preset === 'YESTERDAY') matchDate = rowYMD === yestStr;
+        else if (preset === 'LAST_WEEK') matchDate = rowYMD >= weekAgoStr && rowYMD <= todayStr;
+        else if (preset === 'LAST_TWO_WEEKS') matchDate = rowYMD >= twoWeeksAgoStr && rowYMD <= todayStr;
+        else if (preset === 'SPECIFIC' && specDate) matchDate = rowYMD === specDate;
+        else if (preset === 'RANGE') {
+          if (rangeFrom) matchDate = matchDate && rowYMD >= rangeFrom;
+          if (rangeTo) matchDate = matchDate && rowYMD <= rangeTo;
+        }
+        return matchCat && matchQ && matchDate;
+      });
+    }
+
+    function renderSalesReport() {
+      populateSalesCategoryFilter();
+      const filtered = getFilteredSales();
+
+      const totalProducts = new Set(filtered.map((s) => s.code || s.product)).size;
+      const totalUnits = filtered.reduce((sum, s) => sum + Number(s.qty || 0), 0);
+      const totalSaleVal = filtered.reduce((sum, s) => sum + Number(s.qty || 0) * Number(s.sale || 0), 0);
+      let totalPaid = 0;
+      let totalUnpaid = 0;
+      filtered.forEach((s) => {
+        const status = pendingStatusChanges[s.id] || s.paymentStatus;
+        const amt = Number(s.qty || 0) * Number(s.sale || s.mrp || 0);
+        if (status === 'paid') totalPaid += amt;
+        else totalUnpaid += amt;
+      });
+
+      document.getElementById('sales-kpi-products').textContent = totalProducts;
+      document.getElementById('sales-kpi-units').textContent = totalUnits;
+      document.getElementById('sales-kpi-mrp').textContent = `₹${totalSaleVal.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+      document.getElementById('sales-kpi-credit').textContent = `₹${totalPaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+      document.getElementById('sales-kpi-debit').textContent = `₹${totalUnpaid.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+
+      const countEl = document.getElementById('sales-selected-count');
+      if (countEl) countEl.textContent = `${selectedSaleIds.size} selected`;
+
+      const isAdmin = activeRole === 'admin';
+      const tbody = document.getElementById('sales-table-body');
+      if (!tbody) return;
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${isAdmin ? 10 : 9}" class="py-12 text-center text-slate-400">No sales records found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map((s) => {
+        const status = pendingStatusChanges[s.id] || s.paymentStatus;
+        const checked = selectedSaleIds.has(s.id) ? 'checked' : '';
+        const statusColor = status === 'paid'
+          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+          : 'bg-red-50 text-red-700 border-red-200';
+        return `
+          <tr class="hover:bg-slate-50 transition">
+            ${isAdmin ? `
+              <td class="py-3 px-4 text-center">
+                <input type="checkbox" class="sales-row-check rounded border-slate-300" data-id="${escapeHtml(s.id)}" ${checked} />
+              </td>
+            ` : ''}
+            <td class="py-3 px-4 font-semibold text-slate-900">${escapeHtml(s.product)}</td>
+            <td class="py-3 px-4 font-mono text-xs text-slate-600">${escapeHtml(s.code)}</td>
+            <td class="py-3 px-4">${escapeHtml(s.category)}</td>
+            <td class="py-3 px-4 text-right font-semibold">₹${Number(s.mrp).toFixed(2)}</td>
+            <td class="py-3 px-4 text-right text-slate-600">₹${Number(s.shopPrice).toFixed(2)}</td>
+            <td class="py-3 px-4 text-right text-slate-600">₹${Number(s.sale).toFixed(2)}</td>
+            <td class="py-3 px-4 text-center font-bold">${s.qty}</td>
+            <td class="py-3 px-4 text-center font-mono text-xs text-slate-500 whitespace-nowrap">${formatDateDDMMYYYY(s.saleDate)}</td>
+            <td class="py-3 px-4 text-center">
+              ${isAdmin ? `
+                <select data-id="${escapeHtml(s.id)}" class="sales-status-select px-2.5 py-1 rounded-lg border text-xs font-semibold ${statusColor}">
+                  <option value="unpaid" ${status === 'unpaid' ? 'selected' : ''}>Unpaid</option>
+                  <option value="paid" ${status === 'paid' ? 'selected' : ''}>Paid</option>
+                </select>
+              ` : `
+                <span class="px-2.5 py-1 rounded-full border text-xs font-semibold ${statusColor}">
+                  ${status === 'paid' ? 'Paid' : 'Unpaid'}
+                </span>
+              `}
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      document.querySelectorAll('.sales-row-check').forEach((cb) => {
+        cb.addEventListener('change', (e) => {
+          const id = e.target.dataset.id;
+          if (e.target.checked) selectedSaleIds.add(id);
+          else selectedSaleIds.delete(id);
+          document.getElementById('sales-selected-count').textContent = `${selectedSaleIds.size} selected`;
+        });
+      });
+
+      document.querySelectorAll('.sales-status-select').forEach((sel) => {
+        sel.addEventListener('change', (e) => {
+          pendingStatusChanges[e.target.dataset.id] = e.target.value;
+          renderSalesReport();
+        });
+      });
+    }
+
+    async function saveBulkPaymentStatuses(idsToUpdate, forcedStatus = null) {
+      if (!supabaseClient || activeRole !== 'admin') return;
+      const updates = idsToUpdate.map((id) => ({
+        id,
+        status: forcedStatus || pendingStatusChanges[id]
+      })).filter((u) => u.status);
+
+      if (updates.length === 0) {
+        showToast('No Changes', 'Select rows or modify a payment status first.', 'warning');
+        return;
+      }
+
+      let failed = 0;
+      for (const u of updates) {
+        const { error } = await supabaseClient
+          .from('sales_report')
+          .update({ payment_status: u.status })
+          .eq('id', u.id);
+        if (error) {
+          failed++;
+          console.error('[Supabase] Status update failed:', error.message);
+        } else {
+          const row = salesReport.find((s) => s.id === u.id);
+          if (row) row.paymentStatus = u.status;
+          delete pendingStatusChanges[u.id];
+          selectedSaleIds.delete(u.id);
+        }
+      }
+      renderSalesReport();
+      if (failed > 0) showToast('Partial Error', `${failed} row(s) failed to update.`, 'error');
+      else showToast('Updated', `Updated ${updates.length} payment status record(s).`, 'success');
+    }
+
+    // ==================== CUSTOMERS & DEBT FUNCTIONS ====================
+    async function fetchCustomersData() {
+      if (!supabaseClient) return;
+      const [cRes, vRes, pRes] = await Promise.all([
+        supabaseClient.from('customers').select('*').order('name', { ascending: true }),
+        supabaseClient.from('customer_vehicles').select('*'),
+        supabaseClient.from('customer_payments').select('*').order('payment_date', { ascending: false })
+      ]);
+      if (cRes.error) console.warn('[Supabase] customers error:', cRes.error.message);
+      if (vRes.error) console.warn('[Supabase] customer_vehicles error:', vRes.error.message);
+      if (pRes.error) console.warn('[Supabase] customer_payments error:', pRes.error.message);
+      customers = cRes.data || [];
+      customerVehicles = vRes.data || [];
+      customerPayments = pRes.data || [];
+    }
+
+    function renderCustomersView() {
+      const q = (document.getElementById('cust-search-input')?.value || '').trim().toLowerCase();
+      const statusFilter = document.getElementById('cust-status-filter')?.value || 'ALL';
+
+      let totalPaidAll = 0;
+      let totalUnpaidAll = 0;
+      customerPayments.forEach((p) => {
+        const amt = Number(p.amount || 0);
+        const paidAmt = p.status === 'paid'
+          ? amt
+          : Math.min(amt, Math.max(0, Number(p.paid_amount || 0)));
+        const unpaidAmt = Math.max(0, amt - paidAmt);
+        totalPaidAll += paidAmt;
+        totalUnpaidAll += unpaidAmt;
+      });
+
+      document.getElementById('cust-kpi-count').textContent = customers.length;
+      document.getElementById('cust-kpi-vehicles').textContent = customerVehicles.length;
+      document.getElementById('cust-kpi-paid').textContent = `₹${totalPaidAll.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+      document.getElementById('cust-kpi-unpaid').textContent = `₹${totalUnpaidAll.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+
+      // Build one separate row per payment/bill entry, sorted by sale_date descending
+      const billRows = customerPayments.map((p) => {
+        const cust = customers.find((c) => c.phone === p.customer_phone) || { name: '-', phone: p.customer_phone, address: '' };
+        const vehicles = customerVehicles.filter((v) => v.customer_phone === p.customer_phone);
+        const amt = Number(p.amount || 0);
+        const paid = p.status === 'paid'
+          ? amt
+          : Math.min(amt, Math.max(0, Number(p.paid_amount || 0)));
+        const unpaid = Math.max(0, amt - paid);
+        const isPaid = unpaid <= 0.001;
+        const saleDateRaw = p.sale_date || p.payment_date || '';
+        const billVehicle = (p.vehicle_info || '').trim() || (vehicles[0] ? vehicles[0].vehicle_info : '');
+        return {
+          payment: p,
+          cust,
+          vehicles,
+          billVehicle,
+          saleDateRaw,
+          paid,
+          unpaid,
+          isPaid
+        };
+      }).sort((a, b) => new Date(b.saleDateRaw || 0) - new Date(a.saleDateRaw || 0))
+        .filter((row) => {
+          const vText = (row.billVehicle || '').toLowerCase();
+          const matchQ = !q ||
+            (row.cust.name || '').toLowerCase().includes(q) ||
+            (row.cust.phone || '').toLowerCase().includes(q) ||
+            (row.cust.address || '').toLowerCase().includes(q) ||
+            (row.payment.note || '').toLowerCase().includes(q) ||
+            vText.includes(q);
+          const matchStatus = statusFilter === 'ALL' ||
+            (statusFilter === 'UNPAID' && !row.isPaid) ||
+            (statusFilter === 'PAID' && row.isPaid);
+          return matchQ && matchStatus;
+        });
+
+      const tbody = document.getElementById('customers-table-body');
+      if (!tbody) return;
+      if (billRows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" class="py-12 text-center text-slate-400">No bills found.</td></tr>';
+        return;
+      }
+
+      const isAdmin = activeRole === 'admin';
+      tbody.innerHTML = billRows.map((row) => {
+        const { payment, cust, billVehicle, saleDateRaw, paid, unpaid, isPaid } = row;
+        const saleDateStr = saleDateRaw ? formatDateDDMMYYYY(saleDateRaw) : '-';
+        const expDateStr = payment.expected_payment_date ? formatDateDDMMYYYY(payment.expected_payment_date) : '-';
+        const paidDateStr = payment.paid_date ? formatDateDDMMYYYY(payment.paid_date) : '-';
+        return `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-3 px-4 font-semibold text-slate-900">
+            ${escapeHtml(cust.name)}
+            ${payment.note ? `<div class="text-[11px] font-normal text-slate-400">${escapeHtml(payment.note)}</div>` : ''}
+          </td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-600">${escapeHtml(cust.phone)}</td>
+          <td class="py-3 px-4 text-xs text-slate-600">${escapeHtml(cust.address || '-')}</td>
+          <td class="py-3 px-4">
+            ${billVehicle
+              ? `<span class="px-2 py-0.5 rounded-full text-[11px] bg-slate-100 text-slate-700 font-medium">${escapeHtml(billVehicle)}</span>`
+              : '<span class="text-xs text-slate-400">-</span>'}
+          </td>
+          <td class="py-3 px-4 text-center font-mono text-xs text-slate-500 whitespace-nowrap">${saleDateStr}</td>
+          <td class="py-3 px-4 text-center font-mono text-xs text-slate-500 whitespace-nowrap">${expDateStr}</td>
+          <td class="py-3 px-4 text-center font-mono text-xs text-slate-500 whitespace-nowrap">${paidDateStr}</td>
+          <td class="py-3 px-4 text-right font-semibold text-emerald-600">₹${paid.toFixed(2)}</td>
+          <td class="py-3 px-4 text-right font-bold ${!isPaid ? 'text-red-600' : 'text-slate-400'}">
+            ${!isPaid && isAdmin
+              ? `<button type="button" onclick="openPartialPayModal('${escapeHtml(payment.id)}')" class="underline decoration-dotted hover:text-red-800 cursor-pointer" title="Click to record partial or full payment">₹${unpaid.toFixed(2)}</button>`
+              : `₹${unpaid.toFixed(2)}`}
+          </td>
+          <td class="py-3 px-4 text-center whitespace-nowrap">
+            ${isAdmin ? `
+              <button onclick="quickTogglePaymentStatus('${escapeHtml(payment.id)}', '${isPaid ? 'unpaid' : 'paid'}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition ${!isPaid ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700' : 'bg-red-50 hover:bg-red-100 text-red-700'}">
+                ${!isPaid ? 'Mark Paid' : 'Mark Unpaid'}
+              </button>
+            ` : `<span class="text-xs text-slate-400">${isPaid ? 'Paid' : 'Unpaid'}</span>`}
+          </td>
+        </tr>
+      `;
+      }).join('');
+    }
+
+    window.openPartialPayModal = (paymentId) => {
+      if (activeRole !== 'admin') return;
+      const p = customerPayments.find((row) => row.id === paymentId);
+      if (!p) return;
+      const cust = customers.find((c) => c.phone === p.customer_phone);
+      const total = Number(p.amount || 0);
+      const alreadyPaid = p.status === 'paid' ? total : Math.min(total, Math.max(0, Number(p.paid_amount || 0)));
+      const remaining = Math.max(0, total - alreadyPaid);
+
+      document.getElementById('pp-payment-id').value = paymentId;
+      document.getElementById('pp-customer-name').textContent = cust ? cust.name : p.customer_phone;
+      document.getElementById('pp-bill-total').textContent = `₹${total.toFixed(2)}`;
+      document.getElementById('pp-already-paid').textContent = `₹${alreadyPaid.toFixed(2)}`;
+      document.getElementById('pp-remaining').textContent = `₹${remaining.toFixed(2)}`;
+      document.getElementById('pp-amount-input').value = '';
+      document.getElementById('pp-amount-input').max = remaining.toFixed(2);
+      document.getElementById('pp-date-input').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('partial-pay-modal').classList.remove('hidden');
+      if (window.lucide) lucide.createIcons();
+    };
+
+    window.quickTogglePaymentStatus = async (paymentId, targetStatus) => {
+      if (!supabaseClient || activeRole !== 'admin') return;
+      const row = customerPayments.find((p) => p.id === paymentId);
+      const fullAmt = row ? Number(row.amount || 0) : 0;
+      const paidDate = targetStatus === 'paid' ? new Date().toISOString().slice(0, 10) : null;
+      const paidAmount = targetStatus === 'paid' ? fullAmt : 0;
+      const { error } = await supabaseClient
+        .from('customer_payments')
+        .update({ status: targetStatus, paid_date: paidDate, paid_amount: paidAmount })
+        .eq('id', paymentId);
+      if (error) {
+        showToast('Update Failed', error.message, 'error');
+        return;
+      }
+      if (row) {
+        row.status = targetStatus;
+        row.paid_date = paidDate;
+        row.paid_amount = paidAmount;
+      }
+      renderCustomersView();
+      showToast('Updated', `Bill marked as ${targetStatus}.`, 'success');
+    };
+
+    function renderCustomerPaymentsModalBody() {
+      const payments = customerPayments.filter((p) => p.customer_phone === activeCustomerPhone);
+      const tbody = document.getElementById('cpm-payments-tbody');
+      if (payments.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="py-6 text-center text-slate-400">No payments recorded yet.</td></tr>';
+        return;
+      }
+      const isAdmin = activeRole === 'admin';
+      tbody.innerHTML = payments.map((p) => {
+        const isPaid = p.status === 'paid';
+        const color = isPaid ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200';
+        const saleStr = formatDateDDMMYYYY(p.sale_date || p.payment_date);
+        const expStr = p.expected_payment_date ? formatDateDDMMYYYY(p.expected_payment_date) : '-';
+        return `
+          <tr>
+            <td class="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">${saleStr}</td>
+            <td class="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">${expStr}</td>
+            <td class="py-2.5 px-3 text-slate-700">${escapeHtml(p.note || '-')}</td>
+            <td class="py-2.5 px-3 text-right font-semibold">₹${Number(p.amount || 0).toFixed(2)}</td>
+            <td class="py-2.5 px-3 text-center">
+              ${isAdmin ? `
+                <button onclick="updateCustomerPaymentStatus('${escapeHtml(p.id)}', '${isPaid ? 'unpaid' : 'paid'}')" class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${color}">
+                  ${isPaid ? 'Paid' : 'Unpaid'}
+                </button>
+              ` : `<span class="px-2 py-0.5 rounded-full border text-[11px] font-semibold ${color}">${isPaid ? 'Paid' : 'Unpaid'}</span>`}
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    window.updateCustomerPaymentStatus = async (paymentId, newStatus) => {
+      if (!supabaseClient || activeRole !== 'admin') return;
+      const { error } = await supabaseClient
+        .from('customer_payments')
+        .update({ status: newStatus })
+        .eq('id', paymentId);
+      if (error) {
+        showToast('Update Failed', error.message, 'error');
+        return;
+      }
+      const row = customerPayments.find((p) => p.id === paymentId);
+      if (row) row.status = newStatus;
+      renderCustomerPaymentsModalBody();
+      renderCustomersView();
+      showToast('Updated', `Payment marked as ${newStatus}.`, 'success');
+    };
+
+    function openAddItemModal() {
+      document.getElementById('item-modal-title').textContent = 'Add Spare Part';
+      document.getElementById('item-id').value = '';
+      document.getElementById('item-product').value = '';
+      document.getElementById('item-code').value = '';
+      document.getElementById('item-category').value = '';
+      document.getElementById('item-mrp').value = '0';
+      document.getElementById('item-shop-price').value = '0';
+      document.getElementById('item-sale').value = '0';
+      document.getElementById('item-qty').value = '0';
+      document.getElementById('item-row').value = '';
+      document.getElementById('item-modal').classList.remove('hidden');
+    }
+
+    window.openEditItemModal = (id) => {
+      const item = inventory.find((i) => i.id === id);
+      if (!item) return;
+      document.getElementById('item-modal-title').textContent = 'Edit Spare Part';
+      document.getElementById('item-id').value = item.id;
+      document.getElementById('item-product').value = item.product;
+      document.getElementById('item-code').value = item.code;
+      document.getElementById('item-category').value = item.category;
+      document.getElementById('item-mrp').value = item.mrp;
+      document.getElementById('item-shop-price').value = item.shopPrice;
+      document.getElementById('item-sale').value = item.sale;
+      document.getElementById('item-qty').value = item.qty;
+      document.getElementById('item-row').value = item.rowLocation || '';
+      document.getElementById('item-modal').classList.remove('hidden');
+    };
+
+    function closeItemModal() {
+      document.getElementById('item-modal').classList.add('hidden');
+    }
+
+    window.openDeleteModal = (id) => {
+      const item = inventory.find((i) => i.id === id);
+      if (!item) return;
+      pendingDeleteId = id;
+      document.getElementById('delete-modal-text').textContent = `Delete "${item.product}" (${item.code})? This cannot be undone.`;
+      document.getElementById('delete-modal').classList.remove('hidden');
+    };
+
+    function closeDeleteModal() {
+      pendingDeleteId = null;
+      document.getElementById('delete-modal').classList.add('hidden');
+    }
+
+    function openSettingsModal() {
+      document.getElementById('sb-url-input').value = supabaseConfig.url || '';
+      document.getElementById('sb-key-input').value = supabaseConfig.anonKey || '';
+      document.getElementById('cred-new-password').value = '';
+      document.getElementById('cred-confirm-password').value = '';
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    // ==================== EXCEL EXPORT / IMPORT ====================
+    function exportToExcel() {
+      if (!window.XLSX) {
+        showToast('Error', 'Excel library failed to load.', 'error');
+        return;
+      }
+      const rows = inventory.map((i) => ({
+        ID: i.id,
+        Product: i.product,
+        Code: i.code,
+        Category: i.category,
+        MRP: i.mrp,
+        'Shop Price': i.shopPrice,
+        Sale: i.sale,
+        Qty: i.qty,
+        Row: i.rowLocation,
+        Date: formatDateDDMMYYYY(i.updatedAt)
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Inventory');
+      XLSX.writeFile(wb, `Chooral_Auto_Spares_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      showToast('Exported', `Exported ${rows.length} items to Excel.`, 'success');
+    }
+
+    async function handleExcelImport(event) {
+      const file = event.target.files?.[0];
+      if (!file || !supabaseClient || activeRole !== 'admin') return;
+      try {
+        const buffer = await file.arrayBuffer();
+        const wb = XLSX.read(buffer, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+
+        // Helper to read Excel column values regardless of case or extra spaces
+        const getVal = (row, keys) => {
+          const normalized = {};
+          Object.keys(row).forEach((k) => {
+            normalized[k.trim().toLowerCase()] = row[k];
+          });
+          for (const k of keys) {
+            const val = normalized[k.toLowerCase()];
+            if (val !== undefined && val !== null && String(val).trim() !== '') {
+              return val;
+            }
+          }
+          return '';
+        };
+
+        const mapped = rows.map((r) => {
+          const qtyRaw = getVal(r, ['qty', 'quantity', 'stock', 'count', 'units']);
+          const qtyNum = parseInt(String(qtyRaw).replace(/,/g, '').trim(), 10);
+          return {
+            id: String(getVal(r, ['id']) || `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`).trim(),
+            product: String(getVal(r, ['product', 'product name', 'item', 'name'])).trim(),
+            code: String(getVal(r, ['code', 'part code', 'sku', 'part no'])).trim(),
+            category: String(getVal(r, ['category', 'vehicle', 'make', 'brand']) || 'General').trim(),
+            mrp: Number(String(getVal(r, ['mrp', 'mrp (₹)'])).replace(/,/g, '')) || 0,
+            shop_price: Number(String(getVal(r, ['shop price', 'shopprice', 'shop', 'shop (₹)', 'purchase price'])).replace(/,/g, '')) || 0,
+            sale: Number(String(getVal(r, ['sale', 'sale price', 'selling price', 'sale (₹)'])).replace(/,/g, '')) || 0,
+            qty: Number.isNaN(qtyNum) ? 0 : Math.max(0, qtyNum),
+            row_location: String(getVal(r, ['row', 'row location', 'row_location', 'rack', 'location', 'bin', 'shelf'])).trim(),
+            updated_at: new Date().toISOString()
+          };
+        }).filter((r) => r.product);
+
+        if (mapped.length === 0) {
+          showToast('Empty File', 'No valid product rows found.', 'warning');
+          return;
+        }
+        const { error } = await supabaseClient.from('spare_parts').upsert(mapped);
+        if (error) {
+          showToast('Import Failed', error.message, 'error');
+          return;
+        }
+        await initSupabaseClient(false);
+        showToast('Imported', `Imported ${mapped.length} item(s) to Supabase.`, 'success');
+      } catch (err) {
+        showToast('Import Error', err.message || 'Could not read Excel file.', 'error');
+      } finally {
+        event.target.value = '';
+      }
+    }
+
+    // ==================== BOOTSTRAP ====================
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('footer-year').textContent = new Date().getFullYear();
+
+      // Load cached inventory for instant display
+      inventory = loadJSON(STORAGE_KEYS.INVENTORY, []);
+
+      const savedSb = loadJSON(STORAGE_KEYS.SUPABASE, null);
+      if (savedSb && savedSb.url && savedSb.anonKey) {
+        supabaseConfig = savedSb;
+      }
+
+      // Navigation events
+      document.getElementById('go-to-login-btn').addEventListener('click', () => showView('login'));
+      document.getElementById('back-to-landing-btn').addEventListener('click', () => {
+        showView('landing');
+        renderPublicLanding();
+      });
+
+      // Public filters
+      document.getElementById('public-search-input').addEventListener('input', renderPublicLanding);
+      document.getElementById('public-category-filter').addEventListener('change', renderPublicLanding);
+
+      // Dashboard filters & pagination
+      document.getElementById('search-input').addEventListener('input', () => { currentPage = 1; renderDashboardTable(); });
+      document.getElementById('category-filter').addEventListener('change', () => { currentPage = 1; renderDashboardTable(); });
+      document.getElementById('stock-filter').addEventListener('change', () => { currentPage = 1; renderDashboardTable(); });
+      document.getElementById('prev-page-btn').addEventListener('click', () => { if (currentPage > 1) { currentPage--; renderDashboardTable(); } });
+      document.getElementById('next-page-btn').addEventListener('click', () => { currentPage++; renderDashboardTable(); });
+
+      // Login & Logout
+      document.getElementById('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const email = document.getElementById('login-email').value;
+        const pwd = document.getElementById('login-password').value;
+        await performLogin(email, pwd);
+      });
+
+      document.getElementById('logout-btn').addEventListener('click', async () => {
+        if (supabaseClient) await supabaseClient.auth.signOut();
+        activeUser = null;
+        activeRole = 'user';
+        showView('landing');
+        renderPublicLanding();
+        showToast('Signed Out', 'You have been logged out.', 'success');
+      });
+
+      // Item modal events
+      document.getElementById('add-item-btn').addEventListener('click', openAddItemModal);
+      document.getElementById('close-item-modal-btn').addEventListener('click', closeItemModal);
+      document.getElementById('cancel-item-modal-btn').addEventListener('click', closeItemModal);
+
+      document.getElementById('item-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (activeRole !== 'admin') return;
+        const existingId = document.getElementById('item-id').value;
+        const prevItem = existingId ? inventory.find((i) => i.id === existingId) : null;
+        const item = {
+          id: existingId || `sp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          product: document.getElementById('item-product').value.trim(),
+          code: document.getElementById('item-code').value.trim(),
+          category: document.getElementById('item-category').value.trim() || 'General',
+          mrp: Number(document.getElementById('item-mrp').value || 0),
+          shopPrice: Number(document.getElementById('item-shop-price').value || 0),
+          sale: Number(document.getElementById('item-sale').value || 0),
+          qty: Math.max(0, parseInt(document.getElementById('item-qty').value || 0, 10)),
+          rowLocation: document.getElementById('item-row').value.trim()
+        };
+        if (await saveItemToDb(item)) {
+          if (prevItem && item.qty < prevItem.qty) {
+            await logSaleRecord(item, prevItem.qty - item.qty);
+          }
+          const idx = inventory.findIndex((i) => i.id === item.id);
+          if (idx >= 0) inventory[idx] = item;
+          else inventory.push(item);
+          saveJSON(STORAGE_KEYS.INVENTORY, inventory);
+          closeItemModal();
+          renderAll();
+          showToast('Saved', `${item.product} saved to Supabase.`, 'success');
+        }
+      });
+
+      // Sales Report navigation & filters
+      document.getElementById('open-sales-report-btn').addEventListener('click', async () => {
+        await fetchSalesReport();
+        showView('sales');
+        renderSalesReport();
+      });
+      document.getElementById('back-to-dashboard-btn').addEventListener('click', () => {
+        showView('dashboard');
+        renderAll();
+      });
+      document.getElementById('sales-logout-btn').addEventListener('click', async () => {
+        if (supabaseClient) await supabaseClient.auth.signOut();
+        activeUser = null;
+        activeRole = 'user';
+        showView('landing');
+        renderPublicLanding();
+      });
+      document.getElementById('sales-search-input').addEventListener('input', renderSalesReport);
+      document.getElementById('sales-category-filter').addEventListener('change', renderSalesReport);
+      document.getElementById('sales-date-preset').addEventListener('change', (e) => {
+        document.getElementById('sales-specific-date-wrap').classList.toggle('hidden', e.target.value !== 'SPECIFIC');
+        document.getElementById('sales-range-date-wrap').classList.toggle('hidden', e.target.value !== 'RANGE');
+        renderSalesReport();
+      });
+      document.getElementById('sales-specific-date').addEventListener('change', renderSalesReport);
+      document.getElementById('sales-range-from').addEventListener('change', renderSalesReport);
+      document.getElementById('sales-range-to').addEventListener('change', renderSalesReport);
+      document.getElementById('sales-select-all').addEventListener('change', (e) => {
+        const filtered = getFilteredSales();
+        if (e.target.checked) filtered.forEach((s) => selectedSaleIds.add(s.id));
+        else filtered.forEach((s) => selectedSaleIds.delete(s.id));
+        renderSalesReport();
+      });
+      document.getElementById('sales-apply-bulk-btn').addEventListener('click', () => {
+        const status = document.getElementById('sales-bulk-status').value;
+        saveBulkPaymentStatuses(Array.from(selectedSaleIds), status);
+      });
+      document.getElementById('sales-save-all-btn').addEventListener('click', () => {
+        saveBulkPaymentStatuses(Object.keys(pendingStatusChanges));
+      });
+
+      // Customers & Debt navigation & events
+      document.getElementById('open-customers-btn').addEventListener('click', async () => {
+        await fetchCustomersData();
+        showView('customers');
+        renderCustomersView();
+      });
+      document.getElementById('cust-back-to-dashboard-btn').addEventListener('click', () => {
+        showView('dashboard');
+        renderAll();
+      });
+      document.getElementById('cust-logout-btn').addEventListener('click', async () => {
+        if (supabaseClient) await supabaseClient.auth.signOut();
+        activeUser = null;
+        activeRole = 'user';
+        showView('landing');
+        renderPublicLanding();
+      });
+      document.getElementById('cust-search-input').addEventListener('input', renderCustomersView);
+      document.getElementById('cust-status-filter').addEventListener('change', renderCustomersView);
+
+      document.getElementById('open-add-customer-btn').addEventListener('click', () => {
+        document.getElementById('customer-form').reset();
+        const today = new Date().toISOString().slice(0, 10);
+        document.getElementById('cust-init-sale-date').value = today;
+        document.getElementById('customer-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('cust-phone').addEventListener('input', (e) => {
+        const phone = e.target.value.trim();
+        const existing = customers.find((c) => c.phone === phone);
+        const dl = document.getElementById('cust-vehicles-datalist');
+        if (dl) dl.innerHTML = '';
+        if (existing) {
+          document.getElementById('cust-name').value = existing.name || '';
+          document.getElementById('cust-address').value = existing.address || '';
+          const vList = customerVehicles.filter((v) => v.customer_phone === phone).map((v) => v.vehicle_info);
+          if (dl) {
+            dl.innerHTML = vList.map((v) => `<option value="${escapeHtml(v)}"></option>`).join('');
+          }
+          document.getElementById('cust-vehicles').value = vList[0] || '';
+        }
+      });
+      document.getElementById('close-customer-modal-btn').addEventListener('click', () => {
+        document.getElementById('customer-modal').classList.add('hidden');
+      });
+      document.getElementById('cancel-customer-modal-btn').addEventListener('click', () => {
+        document.getElementById('customer-modal').classList.add('hidden');
+      });
+      document.getElementById('close-cpm-btn').addEventListener('click', () => {
+        document.getElementById('cust-payments-modal').classList.add('hidden');
+      });
+
+      document.getElementById('close-partial-pay-btn').addEventListener('click', () => {
+        document.getElementById('partial-pay-modal').classList.add('hidden');
+      });
+      document.getElementById('cancel-partial-pay-btn').addEventListener('click', () => {
+        document.getElementById('partial-pay-modal').classList.add('hidden');
+      });
+      document.getElementById('pp-fill-full-btn').addEventListener('click', () => {
+        const paymentId = document.getElementById('pp-payment-id').value;
+        const p = customerPayments.find((row) => row.id === paymentId);
+        if (!p) return;
+        const total = Number(p.amount || 0);
+        const alreadyPaid = p.status === 'paid' ? total : Math.min(total, Math.max(0, Number(p.paid_amount || 0)));
+        const remaining = Math.max(0, total - alreadyPaid);
+        document.getElementById('pp-amount-input').value = remaining.toFixed(2);
+      });
+      document.getElementById('partial-pay-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!supabaseClient || activeRole !== 'admin') return;
+        const paymentId = document.getElementById('pp-payment-id').value;
+        const addAmt = Number(document.getElementById('pp-amount-input').value || 0);
+        const payDate = document.getElementById('pp-date-input').value || new Date().toISOString().slice(0, 10);
+        const row = customerPayments.find((p) => p.id === paymentId);
+        if (!row || addAmt <= 0) return;
+
+        const total = Number(row.amount || 0);
+        const prevPaid = row.status === 'paid' ? total : Math.min(total, Math.max(0, Number(row.paid_amount || 0)));
+        const newPaidAmount = Math.min(total, Number((prevPaid + addAmt).toFixed(2)));
+        const newStatus = newPaidAmount >= total - 0.001 ? 'paid' : 'unpaid';
+
+        const { error } = await supabaseClient
+          .from('customer_payments')
+          .update({
+            paid_amount: newPaidAmount,
+            paid_date: payDate,
+            status: newStatus
+          })
+          .eq('id', paymentId);
+
+        if (error) {
+          showToast('Payment Failed', error.message, 'error');
+          return;
+        }
+        row.paid_amount = newPaidAmount;
+        row.paid_date = payDate;
+        row.status = newStatus;
+        document.getElementById('partial-pay-modal').classList.add('hidden');
+        renderCustomersView();
+        showToast(
+          newStatus === 'paid' ? 'Paid in Full' : 'Partial Payment Recorded',
+          `Added ₹${addAmt.toFixed(2)}. Total paid: ₹${newPaidAmount.toFixed(2)}.`,
+          'success'
+        );
+      });
+
+      document.getElementById('customer-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!supabaseClient || activeRole !== 'admin') return;
+        const phone = document.getElementById('cust-phone').value.trim();
+        const name = document.getElementById('cust-name').value.trim();
+        const address = document.getElementById('cust-address').value.trim();
+        const billVehicle = document.getElementById('cust-vehicles').value.trim();
+        const saleDateVal = document.getElementById('cust-init-sale-date').value;
+        const expDateVal = document.getElementById('cust-init-expected-date').value;
+        const initAmt = Number(document.getElementById('cust-init-amount').value || 0);
+        const initStatus = document.getElementById('cust-init-status').value;
+        const initNote = document.getElementById('cust-init-note').value.trim();
+
+        // Only save to customers if phone doesn't exist or name/address changed
+        const existingCust = customers.find((c) => c.phone === phone);
+        const sameCust = existingCust &&
+          (existingCust.name || '').trim().toLowerCase() === name.toLowerCase() &&
+          (existingCust.address || '').trim().toLowerCase() === address.toLowerCase();
+
+        if (!sameCust) {
+          const { error: cErr } = await supabaseClient.from('customers').upsert({ phone, name, address });
+          if (cErr) { showToast('Save Failed', cErr.message, 'error'); return; }
+        }
+
+        // Only insert vehicle if it doesn't already exist for this phone (case-insensitive)
+        if (billVehicle) {
+          const existingVehs = new Set(
+            customerVehicles
+              .filter((v) => v.customer_phone === phone)
+              .map((v) => (v.vehicle_info || '').trim().toLowerCase())
+          );
+          if (!existingVehs.has(billVehicle.toLowerCase())) {
+            await supabaseClient.from('customer_vehicles').insert({
+              id: `veh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              customer_phone: phone,
+              vehicle_info: billVehicle
+            });
+          }
+        }
+
+        if (initAmt > 0) {
+          await supabaseClient.from('customer_payments').insert({
+            id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            customer_phone: phone,
+            vehicle_info: billVehicle || null,
+            amount: initAmt,
+            status: initStatus,
+            note: initNote || '',
+            sale_date: saleDateVal || new Date().toISOString().slice(0, 10),
+            expected_payment_date: expDateVal || null,
+            payment_date: new Date().toISOString()
+          });
+        }
+
+        document.getElementById('customer-modal').classList.add('hidden');
+        await fetchCustomersData();
+        renderCustomersView();
+        showToast('Customer Saved', sameCust ? 'Checked for duplicates; updated new details only.' : `${name} saved successfully.`, 'success');
+      });
+
+      document.getElementById('add-vehicle-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!supabaseClient || !activeCustomerPhone || activeRole !== 'admin') return;
+        const info = document.getElementById('new-vehicle-input').value.trim();
+        if (!info) return;
+        const { error } = await supabaseClient.from('customer_vehicles').insert({
+          id: `veh-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          customer_phone: activeCustomerPhone,
+          vehicle_info: info
+        });
+        if (error) { showToast('Error', error.message, 'error'); return; }
+        document.getElementById('new-vehicle-input').value = '';
+        await fetchCustomersData();
+        renderCustomersView();
+        showToast('Vehicle Added', info, 'success');
+      });
+
+      document.getElementById('add-payment-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!supabaseClient || !activeCustomerPhone || activeRole !== 'admin') return;
+        const amount = Number(document.getElementById('new-pay-amount').value || 0);
+        const saleDateVal = document.getElementById('new-pay-sale-date').value;
+        const expDateVal = document.getElementById('new-pay-expected-date').value;
+        const note = document.getElementById('new-pay-note').value.trim();
+        const status = document.getElementById('new-pay-status').value;
+        if (amount <= 0) return;
+        const { error } = await supabaseClient.from('customer_payments').insert({
+          id: `pay-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          customer_phone: activeCustomerPhone,
+          amount,
+          status,
+          note: note || '',
+          sale_date: saleDateVal || new Date().toISOString().slice(0, 10),
+          expected_payment_date: expDateVal || null,
+          payment_date: new Date().toISOString()
+        });
+        if (error) { showToast('Error', error.message, 'error'); return; }
+        document.getElementById('new-pay-amount').value = '';
+        document.getElementById('new-pay-sale-date').value = '';
+        document.getElementById('new-pay-expected-date').value = '';
+        document.getElementById('new-pay-note').value = '';
+        await fetchCustomersData();
+        renderCustomerPaymentsModalBody();
+        renderCustomersView();
+        showToast('Payment Added', `₹${amount.toFixed(2)} (${status})`, 'success');
+      });
+
+      // Delete modal events
+      document.getElementById('cancel-delete-btn').addEventListener('click', closeDeleteModal);
+      document.getElementById('confirm-delete-btn').addEventListener('click', async () => {
+        if (!pendingDeleteId || !supabaseClient || activeRole !== 'admin') return;
+        const { error } = await supabaseClient.from('spare_parts').delete().eq('id', pendingDeleteId);
+        if (error) {
+          showToast('Delete Failed', error.message, 'error');
+          return;
+        }
+        inventory = inventory.filter((i) => i.id !== pendingDeleteId);
+        saveJSON(STORAGE_KEYS.INVENTORY, inventory);
+        closeDeleteModal();
+        renderAll();
+        showToast('Deleted', 'Item removed from Supabase.', 'success');
+      });
+
+      // Excel events
+      document.getElementById('export-excel-btn').addEventListener('click', exportToExcel);
+      document.getElementById('import-excel-input').addEventListener('change', handleExcelImport);
+
+      // Settings modal events
+      document.getElementById('open-settings-btn').addEventListener('click', openSettingsModal);
+      document.getElementById('close-settings-modal-btn').addEventListener('click', closeSettingsModal);
+
+      document.getElementById('supabase-config-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        supabaseConfig = {
+          url: document.getElementById('sb-url-input').value.trim(),
+          anonKey: document.getElementById('sb-key-input').value.trim()
+        };
+        saveJSON(STORAGE_KEYS.SUPABASE, supabaseConfig);
+        await initSupabaseClient(true);
+      });
+
+      document.getElementById('copy-sql-btn').addEventListener('click', () => {
+        const sql = document.getElementById('supabase-sql-script').textContent;
+        const ta = document.createElement('textarea');
+        ta.value = sql;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('Copied', 'RLS SQL script copied to clipboard.', 'success');
+      });
+
+      document.getElementById('credentials-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!supabaseClient || !activeUser) {
+          showToast('Not Signed In', 'Please sign in with Supabase Auth first.', 'error');
+          return;
+        }
+        const newPwd = document.getElementById('cred-new-password').value;
+        const confirmPwd = document.getElementById('cred-confirm-password').value;
+        if (newPwd !== confirmPwd) {
+          showToast('Mismatch', 'New password and confirm password do not match.', 'warning');
+          return;
+        }
+        const { error } = await supabaseClient.auth.updateUser({ password: newPwd });
+        if (error) {
+          showToast('Update Failed', error.message, 'error');
+          return;
+        }
+        showToast('Updated', 'Your Supabase Auth password has been updated.', 'success');
+        closeSettingsModal();
+      });
+
+      // Initial render + auto-connect Supabase
+      if (window.lucide) lucide.createIcons();
+      renderPublicLanding();
+      initSupabaseClient(false);
+    });
+  </script>
+</body>
+</html>
